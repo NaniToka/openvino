@@ -32,7 +32,7 @@ SkipGatherBeforeTransposeAndReshape::SkipGatherBeforeTransposeAndReshape() {
     auto gather_m = pattern::wrap_type<ov::op::util::GatherBase>({input_m, indices_m, axis_m});
 
     auto transpose_const_m = pattern::wrap_type<v0::Constant>();
-    auto transpose_m = pattern::wrap_type<v1::Transpose>({gather_m, transpose_const_m});
+    auto transpose_m = pattern::wrap_type<v1::Transpose>({gather_m, transpose_const_m}, pattern::consumers_count(1));
 
     auto reshape_const_m = pattern::wrap_type<v0::Constant>();
     auto reshape_m = pattern::wrap_type<v1::Reshape>({transpose_m, reshape_const_m});
@@ -52,7 +52,8 @@ SkipGatherBeforeTransposeAndReshape::SkipGatherBeforeTransposeAndReshape() {
         }
 
         const std::vector<std::int64_t> expected_gather_value{0};
-        if (indices->cast_vector<std::int64_t>() != expected_gather_value ||
+        // Only scalar indices squeeze axis 0 and reduce the tensor rank by 1.
+        if (!indices->get_shape().empty() || indices->cast_vector<std::int64_t>() != expected_gather_value ||
             axis->cast_vector<std::int64_t>() != expected_gather_value) {
             return false;
         }
@@ -76,6 +77,9 @@ SkipGatherBeforeTransposeAndReshape::SkipGatherBeforeTransposeAndReshape() {
         }
 
         const auto transpose_vals = transpose_const->cast_vector<std::int64_t>();
+        if (transpose_vals.empty()) {
+            return false;
+        }
         std::vector<std::int64_t> new_transpose_vals{0};
         // update the transpose const to compensate for the removal of Gather
         for (auto elem : transpose_vals) {

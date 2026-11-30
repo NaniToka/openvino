@@ -213,3 +213,78 @@ TEST_F(TransformationTestsF, SkipGatherBeforeTransposeAndReshapeUnsuitableReshap
         manager.register_pass<ov::pass::SkipGatherBeforeTransposeAndReshape>();
     }
 }
+
+TEST_F(TransformationTestsF, SkipGatherBeforeTransposeAndReshapeNonScalarIndices) {
+    PartialShape data_shape{1, 2, 2};
+    {
+        auto data = std::make_shared<opset8::Parameter>(element::i64, data_shape);
+
+        auto indices_node = opset8::Constant::create(element::i64, {1}, {0});
+        auto axis_node = opset8::Constant::create(element::i64, {}, {0});
+        auto gather = std::make_shared<opset8::Gather>(data, indices_node, axis_node);
+
+        auto transpose_const = opset8::Constant::create(element::i64, {3}, {0, 2, 1});
+        auto transpose = std::make_shared<opset8::Transpose>(gather, transpose_const);
+
+        auto reshape_const = opset8::Constant::create(element::i64, {1}, {4});
+        auto reshape = std::make_shared<opset8::Reshape>(transpose, reshape_const, false);
+
+        model = std::make_shared<Model>(OutputVector{gather, reshape}, ParameterVector{data});
+        manager.register_pass<ov::pass::SkipGatherBeforeTransposeAndReshape>();
+    }
+}
+
+TEST_F(TransformationTestsF, SkipGatherBeforeTransposeAndReshapeTransposeMultiConsumers) {
+    PartialShape data_shape{1, 3, 12, 12};
+    {
+        auto data = std::make_shared<opset8::Parameter>(element::f32, data_shape);
+
+        auto indices_node = opset8::Constant::create(element::i64, {}, {0});
+        auto axis_node = opset8::Constant::create(element::i64, {}, {0});
+        auto gather = std::make_shared<opset8::Gather>(data, indices_node, axis_node);
+
+        auto transpose_const = opset8::Constant::create(element::i64, {3}, {1, 2, 0});
+        auto transpose = std::make_shared<opset8::Transpose>(gather, transpose_const);
+
+        auto reshape_const = opset8::Constant::create(element::i64, {1}, {-1});
+        auto reshape = std::make_shared<opset8::Reshape>(transpose, reshape_const, true);
+
+        model = std::make_shared<Model>(OutputVector{transpose, reshape}, ParameterVector{data});
+        manager.register_pass<ov::pass::SkipGatherBeforeTransposeAndReshape>();
+    }
+}
+
+TEST_F(TransformationTestsF, SkipGatherBeforeTransposeAndReshapeGatherMultiConsumers) {
+    PartialShape data_shape{1, 3, 12, 12};
+    {
+        auto data = std::make_shared<opset8::Parameter>(element::f32, data_shape);
+
+        auto indices_node = opset8::Constant::create(element::i64, {}, {0});
+        auto axis_node = opset8::Constant::create(element::i64, {}, {0});
+        auto gather = std::make_shared<opset8::Gather>(data, indices_node, axis_node);
+
+        auto transpose_const = opset8::Constant::create(element::i64, {3}, {1, 2, 0});
+        auto transpose = std::make_shared<opset8::Transpose>(gather, transpose_const);
+
+        auto reshape_const = opset8::Constant::create(element::i64, {1}, {-1});
+        auto reshape = std::make_shared<opset8::Reshape>(transpose, reshape_const, true);
+
+        model = std::make_shared<Model>(OutputVector{gather, reshape}, ParameterVector{data});
+        manager.register_pass<ov::pass::SkipGatherBeforeTransposeAndReshape>();
+    }
+    {
+        auto data = std::make_shared<opset8::Parameter>(element::f32, data_shape);
+
+        auto indices_node = opset8::Constant::create(element::i64, {}, {0});
+        auto axis_node = opset8::Constant::create(element::i64, {}, {0});
+        auto gather = std::make_shared<opset8::Gather>(data, indices_node, axis_node);
+
+        auto transpose_const = opset8::Constant::create(element::i64, {4}, {0, 2, 3, 1});
+        auto transpose = std::make_shared<opset8::Transpose>(data, transpose_const);
+
+        auto reshape_const = opset8::Constant::create(element::i64, {1}, {-1});
+        auto reshape = std::make_shared<opset8::Reshape>(transpose, reshape_const, true);
+
+        model_ref = std::make_shared<Model>(OutputVector{gather, reshape}, ParameterVector{data});
+    }
+}
